@@ -17,7 +17,7 @@ def list_notifications(db:Database=Depends(get_db),user:dict=Depends(get_current
     out=[]
     for n in db["notifications"].find(q).sort("created_at",-1):
         n["id"]=str(n["_id"]);n.pop("_id",None);out.append(n)
-    return out
+    return {"items": out}
 
 @router.post("/{notification_id}/read")
 def mark_read(notification_id:str,db:Database=Depends(get_db),user:dict=Depends(get_current_user)):

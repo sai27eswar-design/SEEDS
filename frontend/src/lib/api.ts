@@ -1,4 +1,16 @@
-const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
+const RENDER_API_BASE = 'https://seeds-r3p5.onrender.com/api/v1';
+
+function normalizeApiBase(value?: string): string {
+  const configured = (value || '').trim().replace(/\/$/, '');
+  if (!configured) return RENDER_API_BASE;
+  if (configured === '/api/v1') return RENDER_API_BASE;
+  if (configured.startsWith('http://') || configured.startsWith('https://')) {
+    return configured.endsWith('/api/v1') ? configured : `${configured}/api/v1`;
+  }
+  return configured.endsWith('/api/v1') ? configured : `${configured}/api/v1`;
+}
+
+export const API_BASE = normalizeApiBase(import.meta.env.VITE_API_URL);
 
 export function getToken(): string | null {
   return localStorage.getItem('seeds_token');

@@ -50,8 +50,26 @@ def serialize(db,p,hide=False):
 def list_categories(db:Database=Depends(get_db)): return list(db["project_categories"].find({}, {"_id":0}).sort("name",1))
 
 @router.get("/public")
-def list_public_projects(db:Database=Depends(get_db), current_user:dict|None=Depends(get_current_user_optional)):
-    docs=list(db["projects"].find({"status":"APPROVED","is_public_discoverable":True}).sort("created_at",-1)); return [serialize(db,p,True) for p in docs]
+def list_public_projects(
+    search: str | None = None,
+    category_id: int | None = None,
+    stage: str | None = None,
+    db: Database = Depends(get_db),
+    current_user: dict | None = Depends(get_current_user_optional),
+):
+    q = {"status": "APPROVED", "is_public_discoverable": True}
+    if category_id is not None:
+        q["category_id"] = category_id
+    if stage:
+        q["lifecycle_stage"] = stage.upper()
+    if search:
+        q["$or"] = [
+            {"title": {"$regex": search, "$options": "i"}},
+            {"technologies_used": {"$regex": search, "$options": "i"}},
+            {"reference_id": {"$regex": search, "$options": "i"}},
+        ]
+    docs = list(db["projects"].find(q).sort("created_at", -1))
+    return [serialize(db, p, True) for p in docs]
 
 @router.get("/mentors")
 def list_faculty_mentors(current_user:dict=Depends(get_current_user),db:Database=Depends(get_db)):
@@ -69,7 +87,7 @@ def list_projects(db:Database=Depends(get_db),current_user:dict=Depends(get_curr
     elif role=="FACULTY": q={"$or":[{"mentor_id":current_user["_id"]},{"status":{"$in":["SUBMITTED","UNDER_REVIEW","MODIFICATION_REQUESTED"]}}]}
     elif role=="LAB_ADMIN": q={"status":{"$in":["APPROVED","SPROUT","SAPLING","HARVEST"]}}
     elif role not in {"INCUBATION_ADMIN","SUPER_ADMIN","MSME_PARTNER","NGO_PARTNER"}: q={"_id":None}
-    return [serialize(db,p) for p in db["projects"].find(q).sort("created_at",-1)]
+    return {"items": [serialize(db, p) for p in db["projects"].find(q).sort("created_at", -1)]}
 
 @router.post("",status_code=201)
 def create_project(payload:ProjectCreateRequest,db:Database=Depends(get_db),current_user:dict=Depends(get_current_user)):
