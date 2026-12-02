@@ -1,10 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Sparkles, Plus, Trash2, Upload, CheckCircle2, ArrowLeft, ArrowRight, AlertCircle } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { Department, EquipmentItem, ProjectCategory } from '../../types';
+
+const MAX_ATTACHMENT_SIZE_BYTES = 10 * 1024 * 1024;
+const ALLOWED_ATTACHMENT_EXTENSIONS = new Set([
+  '.pdf', '.png', '.jpg', '.jpeg', '.webp', '.docx', '.txt', '.csv',
+]);
 
 export function SubmitProjectPage() {
   const { user } = useAuth();
@@ -45,6 +50,8 @@ export function SubmitProjectPage() {
   ]);
   const [selectedEquipment, setSelectedEquipment] = useState<Array<{ equipment_id: number; quantity: number }>>([]);
   const [files, setFiles] = useState<File[]>([]);
+  const submitInProgress = useRef(false);
+  const submissionKey = useRef<{ fingerprint: string; key: string } | null>(null);
 
   // AI Assistant state
   const [aiBusy, setAiBusy] = useState('');
@@ -131,6 +138,8 @@ export function SubmitProjectPage() {
   };
 
   const handleSubmit = async (isDraft = false) => {
+    if (submitInProgress.current) return;
+    submitInProgress.current = true;
     setSubmitting(true);
     try {
       const payload = {
@@ -143,24 +152,50 @@ export function SubmitProjectPage() {
         requested_equipment: selectedEquipment,
         is_draft: isDraft,
       };
+      const fingerprint = JSON.stringify({
+        ...payload,
+        attachments: files.map(({ name, size, lastModified, type }) => ({ name, size, lastModified, type })),
+      });
+      if (!submissionKey.current || submissionKey.current.fingerprint !== fingerprint) {
+        submissionKey.current = { fingerprint, key: crypto.randomUUID() };
+      }
+      const requestPayload = {
+        ...payload,
+        submission_key: submissionKey.current.key,
+      };
 
       const created = await apiRequest<any>('/projects', {
         method: 'POST',
-        body: JSON.stringify(payload),
+        body: JSON.stringify(requestPayload),
       });
 
       // Upload attached documents if any
       for (const file of files) {
+        const alreadyUploaded = (created.attachments || []).some((attachment: {
+          file_name: string;
+          file_size_bytes: number;
+          mime_type: string;
+        }) => attachment.file_name === file.name
+          && attachment.file_size_bytes === file.size
+          && (!file.type || attachment.mime_type === file.type));
+        if (alreadyUploaded) continue;
+
         const fd = new FormData();
         fd.append('file', file);
         fd.append('file_type', file.name.toLowerCase().endsWith('.pdf') ? 'proposal_pdf' : 'supporting_doc');
         fd.append('is_confidential', 'true');
-        await apiRequest(`/projects/${created.id}/attachments`, {
-          method: 'POST',
-          body: fd,
-        });
+        try {
+          await apiRequest(`/projects/${created.id}/attachments`, {
+            method: 'POST',
+            body: fd,
+          });
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : 'Unknown upload error';
+          throw new Error(`Proposal ${created.reference_id} was saved, but "${file.name}" could not be uploaded. Retry submission to complete the upload. ${reason}`);
+        }
       }
 
+      submissionKey.current = null;
       showToast(
         isDraft
           ? `Draft saved (${created.reference_id})`
@@ -168,11 +203,33 @@ export function SubmitProjectPage() {
         'success'
       );
       navigate(`/student/projects/${created.id}`);
-    } catch (err: any) {
-      showToast(err.message || 'Failed to submit project', 'error');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Failed to submit project. Please try again.', 'error');
     } finally {
+      submitInProgress.current = false;
       setSubmitting(false);
     }
+  };
+
+  const handleAttachmentSelection = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(event.target.files || []);
+    const invalid = selected.find((file) => {
+      const extension = `.${file.name.split('.').pop()?.toLowerCase() || ''}`;
+      return !ALLOWED_ATTACHMENT_EXTENSIONS.has(extension)
+        || file.size === 0
+        || file.size > MAX_ATTACHMENT_SIZE_BYTES;
+    });
+    if (invalid) {
+      showToast(
+        !ALLOWED_ATTACHMENT_EXTENSIONS.has(`.${invalid.name.split('.').pop()?.toLowerCase() || ''}`)
+          ? 'Unsupported attachment type. Choose PDF, PNG, JPG, WEBP, DOCX, TXT, or CSV.'
+          : `Each attachment must be between 1 byte and ${MAX_ATTACHMENT_SIZE_BYTES / (1024 * 1024)} MB.`,
+        'error'
+      );
+      event.target.value = '';
+      return;
+    }
+    setFiles(selected);
   };
 
   const steps = ['1. Basic Info', '2. Innovation Details', '3. Lab Requirements', '4. Budget & Files', '5. Review & Submit'];
@@ -440,12 +497,12 @@ export function SubmitProjectPage() {
                 <label className="seeds-label">Upload Proposal PDF, Architecture Images, or Supporting Docs</label>
                 <label className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-6 cursor-pointer hover:border-[#16865B] transition-colors">
                   <Upload className="h-6 w-6 text-[#16865B] mb-2" />
-                  <span className="text-sm font-semibold text-slate-700">Click to select files (PDF, PNG, JPG, DOCX)</span>
+                  <span className="text-sm font-semibold text-slate-700">Click to select files (PDF, PNG, JPG, WEBP, DOCX, TXT, CSV; max 10 MB each)</span>
                   <input
                     type="file"
                     multiple
                     accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.txt,.csv"
-                    onChange={(e) => setFiles(Array.from(e.target.files || []))}
+                    onChange={handleAttachmentSelection}
                     className="hidden"
                   />
                 </label>

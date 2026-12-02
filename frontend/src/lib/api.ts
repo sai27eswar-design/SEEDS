@@ -29,6 +29,8 @@ export async function apiRequest<T = any>(
   options: RequestInit = {}
 ): Promise<T> {
   const token = getToken();
+  const method = (options.method || 'GET').toUpperCase();
+  const url = `${API_BASE}${path}`;
   const headers: Record<string, string> = {
     ...(options.headers as Record<string, string> || {}),
   };
@@ -40,10 +42,22 @@ export async function apiRequest<T = any>(
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...options,
+      headers,
+    });
+  } catch (error) {
+    const backendError = error instanceof Error ? error.message : String(error);
+    console.error('[SEEDS API] Network request failed', {
+      url,
+      method,
+      responseStatus: null,
+      backendError,
+    });
+    throw new Error(`Could not connect to SEEDS (${method} ${path}). Check your connection and try again.`);
+  }
 
   if (!res.ok) {
     let msg = `Request failed (${res.status})`;
@@ -52,11 +66,20 @@ export async function apiRequest<T = any>(
       if (typeof errData.detail === 'string') {
         msg = errData.detail;
       } else if (Array.isArray(errData.detail)) {
-        msg = errData.detail.map((d: any) => d.msg || JSON.stringify(d)).join(', ');
+        msg = errData.detail.map((d: any) => {
+          const field = Array.isArray(d.loc) ? d.loc.slice(1).join('.') : '';
+          return `${field ? `${field}: ` : ''}${d.msg || JSON.stringify(d)}`;
+        }).join(', ');
       }
     } catch {
-      // keep default msg
+      // The response may not contain JSON.
     }
+    console.error('[SEEDS API] Request returned an error', {
+      url,
+      method,
+      responseStatus: res.status,
+      backendError: msg,
+    });
     throw new Error(msg);
   }
 

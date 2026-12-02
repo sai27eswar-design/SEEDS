@@ -88,6 +88,11 @@ def create_indexes(db: Database) -> None:
         collection = db[name]
         for keys, options in specs:
             collection.create_index(keys, **options)
+    db["projects"].create_index(
+        [("owner_id", ASCENDING), ("submission_key", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"submission_key": {"$type": "string"}},
+    )
 
 
 def get_db() -> Database:

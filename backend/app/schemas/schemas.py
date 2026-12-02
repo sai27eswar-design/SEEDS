@@ -137,6 +137,7 @@ class ProjectCreateRequest(BaseModel):
     estimated_budget: float = Field(default=0.0, ge=0)
     funding_requirements: str = ""
     is_draft: bool = False
+    submission_key: Optional[str] = Field(default=None, min_length=16, max_length=100)
 
 
 class ProjectUpdateRequest(BaseModel):
