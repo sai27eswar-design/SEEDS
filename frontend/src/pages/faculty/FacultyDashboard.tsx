@@ -15,6 +15,7 @@ import { Project, LabRequestItem } from '../../types';
 import { StatusBadge } from '../../components/StatusBadge';
 import { LifecycleTracker } from '../../components/LifecycleTracker';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 
 export function FacultyDashboard({ mode = 'overview' }: { mode?: 'overview' | 'review-queue' | 'projects' | 'teams' }) {
@@ -22,6 +23,7 @@ export function FacultyDashboard({ mode = 'overview' }: { mode?: 'overview' | 'r
   const [labRequests, setLabRequests] = useState<LabRequestItem[]>([]);
   const [analytics, setAnalytics] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
   const { showToast } = useToast();
 
   // Review / AI Brief Modal state
@@ -36,10 +38,12 @@ export function FacultyDashboard({ mode = 'overview' }: { mode?: 'overview' | 'r
   const load = async () => {
     setLoading(true);
     try {
+      const canViewAdminAnalytics = mode === 'overview'
+        && ['INCUBATION_ADMIN', 'SUPER_ADMIN'].includes(user?.role_name || '');
       const [projRes, labRes, anaRes] = await Promise.all([
         apiRequest<{ items: Project[] }>('/projects'),
         apiRequest<LabRequestItem[]>('/labs/requests'),
-        apiRequest<any>('/admin/analytics'),
+        canViewAdminAnalytics ? apiRequest<any>('/admin/analytics') : Promise.resolve(null),
       ]);
       setProjects(projRes.items || []);
       setLabRequests(labRes || []);
@@ -50,8 +54,10 @@ export function FacultyDashboard({ mode = 'overview' }: { mode?: 'overview' | 'r
   };
 
   useEffect(() => {
-    load().catch(() => {});
-  }, []);
+    load().catch((error: unknown) => {
+      showToast(error instanceof Error ? error.message : 'Unable to load the faculty dashboard.', 'error');
+    });
+  }, [mode, user?.role_name]);
 
   const openAiBrief = async (p: Project) => {
     setBriefProject(p);
