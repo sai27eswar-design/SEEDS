@@ -53,7 +53,17 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins_list(self) -> List[str]:
-        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+        vercel_origins = {
+            "https://seeds-nu-nine.vercel.app",
+            "https://seeds-git-main-fff-c201.vercel.app",
+            "https://seeds-gvph9dqns-fff-c201.vercel.app",
+        }
+        configured_origins = {self.FRONTEND_URL.strip(), *{
+            origin.strip().rstrip("/")
+            for origin in self.CORS_ORIGINS.split(",")
+            if origin.strip()
+        }}
+        return sorted({origin.rstrip("/") for origin in configured_origins if origin} | vercel_origins)
 
     @property
     def institutional_domains_list(self) -> List[str]:
