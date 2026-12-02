@@ -1,15 +1,21 @@
-"""FastAPI entrypoint for SEEDS (Student Entrepreneurship and Education Development System)."""
+"""FastAPI entrypoint for SEEDS."""
 
 from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
-from app.api.v1 import admin, ai, auth, labs, notifications, partners, projects
+from app.api.v1 import admin_mongo as admin
+from app.api.v1 import ai_mongo as ai
+from app.api.v1 import labs_mongo as labs
+from app.api.v1 import notifications_mongo as notifications
+from app.api.v1 import partners_mongo as partners
+from app.api.v1 import projects_mongo as projects
+from app.api.v1 import auth_mongo as auth
 from app.core.config import get_settings
-from app.core.database import Base, SessionLocal, engine
-import app.models  # noqa: F401
-from app.db.seed import seed_database
+from app.core.database import close_database, connect_database, mongodb_healthcheck
+from app.db.seed_mongo import seed_database
 
 settings = get_settings()
 
@@ -17,19 +23,20 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Path(settings.UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
-    Base.metadata.create_all(bind=engine)
-    db = SessionLocal()
     try:
+        db = connect_database()
         seed_database(db)
-    finally:
-        db.close()
+    except RuntimeError:
+        # Render and local startup remain observable through /health when Atlas is temporarily unavailable.
+        pass
     yield
+    close_database()
 
 
 app = FastAPI(
     title=settings.APP_NAME,
-    version="1.0.0",
-    description="Centralized Campus Innovation, Laboratory Resource & Industry Incubation Platform for V.R. Siddhartha Deemed to be University.",
+    version="2.0.0",
+    description="Centralized Campus Innovation, Laboratory Resource & Industry Incubation Platform.",
     docs_url="/docs",
     redoc_url="/redoc",
     lifespan=lifespan,
@@ -55,9 +62,37 @@ app.include_router(admin.router, prefix=API_PREFIX)
 
 @app.get("/health", tags=["System"])
 def healthcheck():
+    try:
+        db = connect_database()
+        result = db.command("ping")
+        if result.get("ok") == 1:
+            return {
+                "status": "healthy",
+                "app": "SEEDS",
+                "database": "MongoDB Atlas",
+                "database_status": "connected",
+            }
+    except Exception:
+        pass
+
+    return JSONResponse(
+        status_code=503,
+        content={
+            "status": "unhealthy",
+            "app": "SEEDS",
+            "database": "MongoDB Atlas",
+            "database_status": "disconnected",
+        },
+    )
+
+
+@app.get("/", tags=["System"])
+def root():
+    health = mongodb_healthcheck()
     return {
-        "status": "ok",
-        "app": "SEEDS",
-        "university": settings.UNIVERSITY_NAME,
-        "database_dialect": engine.dialect.name,
+        "name": settings.APP_NAME,
+        "status": "running",
+        "database": "MongoDB Atlas" if health["status"] == "ok" else "unavailable",
+        "docs": "/docs",
+        "health": "/health",
     }

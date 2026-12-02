@@ -16,19 +16,22 @@ class Settings(BaseSettings):
     UNIVERSITY_NAME: str = "V.R. Siddhartha Deemed to be University"
     ENVIRONMENT: str = "development"
     DEBUG: bool = True
+    PORT: int = 8000
 
     FRONTEND_URL: str = "http://localhost:5173"
     BACKEND_URL: str = "http://localhost:8000"
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
 
-    JWT_SECRET_KEY: str = "seeds-vrsec-dev-secret-key-change-in-production"
+    JWT_SECRET_KEY: str = "change-this-to-a-long-random-secret-in-production"
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 720
 
     REQUIRE_INSTITUTIONAL_EMAIL: bool = False
     INSTITUTIONAL_EMAIL_DOMAINS: str = "vrsec.ac.in,vrsiddhartha.ac.in"
 
-    DATABASE_URL: str = "sqlite:///./seeds.db"
+    MONGODB_URL: str = ""
+    MONGODB_URI: str = ""
+    DATABASE_NAME: str = "seeds_database"
 
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.5-flash"
@@ -43,6 +46,10 @@ class Settings(BaseSettings):
 
     UPLOAD_DIR: str = "./uploads"
     MAX_UPLOAD_SIZE_MB: int = 10
+
+    @property
+    def mongodb_url(self) -> str:
+        return self.MONGODB_URL or self.MONGODB_URI
 
     @property
     def cors_origins_list(self) -> List[str]:

@@ -2,7 +2,7 @@
 
 **V.R. Siddhartha Deemed to be University — Campus Innovation & Incubation Portal**
 
-SEEDS is a full-stack campus-to-market innovation management platform built with **FastAPI**, **SQLAlchemy**, **Alembic**, **PostgreSQL** (with out-of-the-box local SQLite support), **React + TypeScript + Tailwind CSS**, and **Google Gemini AI** (with transparent deterministic fallback).
+SEEDS is a full-stack campus-to-market innovation management platform built with **FastAPI**, **PyMongo**, **MongoDB Atlas**, **React + TypeScript + Tailwind CSS**, and **Google Gemini AI** (with transparent deterministic fallback).
 
 It digitizes the full campus innovation lifecycle:
 **Idea Submission (Seed) → Faculty Review & Lab Access (Sprout) → Prototype Development (Sapling) → MSME/NGO Evaluation & Collaboration (Harvest)**
@@ -60,19 +60,21 @@ All pre-seeded demo accounts share the password: **`Seeds@2026`**
 
 ---
 
-## Quick Start (Docker Compose with PostgreSQL 16)
+## Quick Start (Docker Compose with MongoDB Atlas)
 
 1. Copy environment variables:
    ```bash
    cp .env.example .env
    ```
-2. Optionally add `GEMINI_API_KEY` and `SMTP_*` variables inside `.env`.
-3. Launch the complete stack:
+2. Set `MONGODB_URL` to a valid MongoDB Atlas SRV connection string and set `DATABASE_NAME=seeds_database`.
+3. Optionally configure `GEMINI_API_KEY` and `SMTP_*` variables inside `.env`.
+4. Launch the application:
    ```bash
    docker-compose up --build
    ```
 - Frontend UI: http://localhost:5173
 - Backend Swagger API Docs: http://localhost:8000/docs
+- Health check: http://localhost:8000/health
 
 ---
 
@@ -89,7 +91,6 @@ python -m venv .venv
 # source .venv/bin/activate
 
 pip install -r requirements.txt
-alembic upgrade head
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -120,3 +121,19 @@ pytest -v
 
 - **Google Gemini AI (`GEMINI_API_KEY`)**: Powers Auto-Categorization, Equipment Recommendations, Executive Briefs, and Proposal Improvement checklists. If `GEMINI_API_KEY` is unset, SEEDS transparently uses local keyword & inventory matching and displays a clear fallback notice.
 - **SMTP Email (`SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`)**: Sends HTML status emails on project registration, submission, approval, rejection, lab allocation, and partner collaboration. When SMTP is unconfigured, all HTML emails are captured in the **Development Email Outbox** (`/notifications` and `/admin/outbox`) for live inspection.
+
+## Render Deployment
+
+Deploy the backend as a Docker Web Service from `backend/` or from the repository root.
+
+Configure these environment variables in Render:
+
+- `MONGODB_URL`: MongoDB Atlas SRV connection string.
+- `DATABASE_NAME=seeds_database`
+- `JWT_SECRET_KEY`: a long random production secret.
+- `CORS_ORIGINS`: the deployed frontend origin.
+- `FRONTEND_URL`: the deployed frontend URL.
+- `GEMINI_API_KEY` and optional SMTP variables.
+- `PORT`: Render supplies this automatically.
+
+MongoDB Atlas must allow Render outbound network access. Use `/health` as the health-check path.
