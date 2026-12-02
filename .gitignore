@@ -21,6 +21,14 @@ dist-ssr/
 .env.*
 !.env.example
 
+# Additional secret and credential artifacts
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+secrets.*
+
 # IDE / OS
 .vscode/
 .idea/
